@@ -1,0 +1,290 @@
+SEOUL BIKE SHARING DEMAND FORECASTING - RESULTS
+============================================================
+
+1. DATASET
+----------------------------------------
+  Source: UCI ML Repository (ID: 560)
+  License: CC BY 4.0
+  Raw observations: 8,760 (hourly)
+  Period: December 2017 - November 2018
+  Missing values: 0
+  Non-functioning days removed: 295
+  Usable records: 8,465
+
+2. FEATURES
+----------------------------------------
+  Numerical (8):
+    Temperature                  -17.8 to     39.4
+    Humidity                       0.0 to     98.0
+    Wind speed                     0.0 to      7.4
+    Visibility                    27.0 to   2000.0
+    Dew point temperature        -30.6 to     27.2
+    Solar Radiation                0.0 to      3.5
+    Rainfall                       0.0 to     35.0
+    Snowfall                       0.0 to      8.8
+
+  Categorical (3):
+    Hour                      0 to 23
+    Seasons                   Winter, Spring, Summer, Autumn
+    Holiday                   Holiday (4.9%), No Holiday
+
+3. TARGET VARIABLE (Rented Bike Count)
+----------------------------------------
+  Mean:       704.6 bikes/hour
+  Median:     504.5 bikes/hour
+  Std Dev:    645.0 bikes/hour
+  Min:        0 bikes/hour
+  Max:        3556 bikes/hour
+  Skewness:   1.15 (right-skewed)
+
+4. MULTICOLLINEARITY
+----------------------------------------
+  Temperature vs Dew Point correlation: r = 0.914
+  Resolution: Dropped Dew Point Temperature
+  VIF after removal: All features < 5.0
+
+5. FEATURE CORRELATIONS WITH TARGET
+----------------------------------------
+  Temperature          r = +0.563
+  Hour                 r = +0.425
+  Solar Radiation      r = +0.274
+  Visibility           r = +0.212
+  Wind speed           r = +0.125
+  Rainfall             r = -0.129
+  Snowfall             r = -0.152
+  Humidity             r = -0.202
+
+6. TEMPORAL PATTERNS
+----------------------------------------
+  Weekday average:  748.1 bikes/hour
+  Weekend average:  682.4 bikes/hour
+  Weekday increase: +9.6%
+  Summer vs Winter: +358.5% (4.6x)
+
+  Demand variability by peak hour (coefficient of variation = std/mean):
+    Hour 8 (morning):  CV = 0.715 (std=751, mean=1050)
+    Hour 18 (evening): CV = 0.649 (std=1008, mean=1554)
+    Morning demand is MORE variable than evening (CV 0.715 vs 0.649)
+
+7. NAIVE BASELINES (No Feature Engineering)
+----------------------------------------
+  Features: Raw numericals + one-hot categoricals + hour (no lag, no cyclical)
+  Naive Linear (CV):   R² = 0.193 (+/- 0.125)
+  Naive Linear (Test): R² = 0.474
+  Naive XGBoost (CV):  R² = 0.560 (+/- 0.162)
+  Naive XGBoost (Test): R² = 0.531
+
+8. CROSS-VALIDATION COMPARISON (TimeSeriesSplit, 5 folds)
+----------------------------------------
+  Linear Regression:       0.784 (+/- 0.029)
+  Lasso:                   0.785 (+/- 0.029)
+  Random Forest:           0.837 (+/- 0.107)
+  XGBoost (tuned):         0.849 (+/- 0.105)
+
+  Fold date ranges (validation periods):
+    Fold 1: R² = 0.875  (2018-01-17 to 2018-03-05, n=1124)
+    Fold 2: R² = 0.657  (2018-03-05 to 2018-04-22, n=1124)
+    Fold 3: R² = 0.831  (2018-04-22 to 2018-06-09, n=1124)
+    Fold 4: R² = 0.929  (2018-06-09 to 2018-07-26, n=1124)
+    Fold 5: R² = 0.955  (2018-07-26 to 2018-09-10, n=1124)
+
+  Fold diagnosis (weather and demand characteristics):
+    Fold   R²     Temp Range   Temp Mean   Demand CV  Rain %  
+    1      0.875      33.8C        -2.3C        0.76       1.8%
+    2      0.657      27.1C        10.2C        0.76       4.8%
+    3      0.831      24.9C        18.4C        0.73      11.3%
+    4      0.929      21.5C        25.2C        0.67      10.2%
+    5      0.955      23.7C        27.9C        0.65       8.3%
+
+9. TEST SET COMPARISON (Held-Out Sep-Nov 2018)
+----------------------------------------
+  Naive Linear (raw):      0.474
+  Hourly Mean Baseline:    0.395
+  Persistence (lag_24h):   0.450
+  Linear Regression:       0.805
+  Lasso:                   0.801
+  Random Forest:           0.948
+  XGBoost (tuned):         0.955 (95% CI: 0.948 - 0.962)
+
+10. HYPERPARAMETER TUNING
+----------------------------------------
+  Method: GridSearchCV with TimeSeriesSplit (3 folds, 24h gap)
+  Best CV R²: 0.7111
+  Best parameters:
+    colsample_bytree: 0.8
+    gamma: 0
+    learning_rate: 0.03
+    max_depth: 6
+    min_child_weight: 5
+    n_estimators: 500
+    reg_alpha: 0
+    subsample: 0.8
+
+11. FINAL MODEL (XGBoost on Held-Out Test Set)
+----------------------------------------
+  R² Score:               0.955 (95% CI: 0.948 - 0.962)
+  RMSE:                   126.4 bikes/hour
+  MAE:                    81.9 bikes/hour
+  MAPE:                   22.0%
+  Within +/-10% accuracy: 60.3%
+  Within +/-20% accuracy: 83.7%
+
+  Train period: 2017-12-01 to 2018-09-10 (6,744 rows)
+  Test period:  2018-09-11 to 2018-11-30 (1,697 rows)
+
+  Bootstrap CI methodology:
+    Method: Standard bootstrap with IID resampling (1,000 iterations)
+    Limitation: For time-series data, block bootstrap would better
+    preserve temporal correlation. True CI may be wider than reported.
+
+  Within +/-X% accuracy methodology:
+    Formula: |actual - predicted| / (actual + 1) < threshold
+    The +1 prevents division by zero (8 test observations have 0 rentals).
+    Denominator is actual demand, not predicted.
+    Thresholds (10%, 20%) are arbitrary but intuitive for operations.
+
+12. TOP 10 FEATURES (by average importance)
+----------------------------------------
+   1. lag_1h               RF=0.8039  XGB=0.5282
+   2. lag_24h              RF=0.0823  XGB=0.1157
+   3. hour_sin             RF=0.0576  XGB=0.0745
+   4. Seasons_Winter       RF=0.0001  XGB=0.0512
+   5. hour_cos             RF=0.0110  XGB=0.0277
+   6. Solar Radiation      RF=0.0151  XGB=0.0230
+   7. Rainfall             RF=0.0015  XGB=0.0303
+   8. Temperature          RF=0.0074  XGB=0.0241
+   9. weekend_flag         RF=0.0022  XGB=0.0236
+  10. Humidity             RF=0.0027  XGB=0.0224
+
+13. CALIBRATION ANALYSIS (Bias by Demand Level)
+----------------------------------------
+  Demand Range        Actual  Predicted       Bias     Bias %
+  2-304                158.4      200.0      +41.5     +26.2%
+  304-684              507.3      494.0      -13.3      -2.6%
+  684-989              835.2      811.3      -23.9      -2.9%
+  989-1377            1148.9     1106.5      -42.4      -3.7%
+  1377-3277           1816.4     1721.0      -95.4      -5.3%
+
+14. ERROR ANALYSIS BY HOUR
+----------------------------------------
+  Daily average MAE: 81.9 bikes/hour
+  Hour 18: MAE = 291.4 bikes (3.6x daily avg), demand = 1924 bikes, error = 15.1% of demand
+
+  Worst hours by ABSOLUTE error (MAE):
+    Hour 18: MAE =  291.4 bikes/hour (demand=1924, error=15.1%)
+    Hour  8: MAE =  145.7 bikes/hour (demand=1315, error=11.1%)
+    Hour  7: MAE =  140.6 bikes/hour (demand=758, error=18.6%)
+    Hour 17: MAE =  111.5 bikes/hour (demand=1526, error=7.3%)
+    Hour 21: MAE =  103.5 bikes/hour (demand=1194, error=8.7%)
+
+  Worst hours by RELATIVE error (MAE/demand):
+    Hour  5:  31.3% relative error (MAE=48, demand=154)
+    Hour  7:  18.6% relative error (MAE=141, demand=758)
+    Hour 18:  15.1% relative error (MAE=291, demand=1924)
+    Hour  4:  14.5% relative error (MAE=23, demand=160)
+    Hour  6:  14.3% relative error (MAE=48, demand=338)
+
+  Key comparison:
+    Hour 18: Highest ABSOLUTE error (291 bikes, 15.1% relative)
+    Hour  7: Higher RELATIVE error (141 bikes, 18.6% relative)
+    Which matters depends on operational cost structure.
+
+  Best hours (lowest MAE):
+    Hour  6: MAE =   48.4 bikes/hour
+    Hour  5: MAE =   48.3 bikes/hour
+    Hour  2: MAE =   36.7 bikes/hour
+    Hour  3: MAE =   24.3 bikes/hour
+    Hour  4: MAE =   23.2 bikes/hour
+
+15. ABLATION STUDIES
+----------------------------------------
+  Purpose: Decompose contribution of features vs algorithms
+
+  A. XGBoost WITHOUT lag features:
+     CV R²:   0.663 (+/- 0.150)
+     Test R²: 0.750
+     Lag contribution: +0.132 CV
+
+  B. Raw vs cyclical time encoding (with lags):
+     XGBoost with raw time (CV):   R² = 0.780 (+/- 0.175)
+     XGBoost with raw time (Test): R² = 0.933
+     XGBoost with cyclical (CV):   R² = 0.795 (+/- 0.186)
+     Cyclical encoding gain: +0.015 CV
+     STATISTICAL NOTE: Gain (+0.015) < pooled std (0.181)
+     This difference is NOT statistically significant.
+     The geometric intuition is sound, but empirical benefit is negligible for tree models.
+
+  C. Complete 2x2 decomposition (Test R²):
+
+                    | Naive Features | Engineered | Feature Gain
+     ----------------------------------------------------------------
+     Linear         |     0.474      |    0.805    |   +0.331
+     XGBoost        |     0.531      |    0.955    |   +0.424
+     ----------------------------------------------------------------
+     Algo Gain      |    +0.057      |   +0.150    |
+
+     Interaction term: +0.094
+       (Feature gain increases by 0.094 when using XGBoost vs Linear)
+       (Algorithm gain increases by 0.094 when using engineered features)
+
+     Key insight: Features and algorithms INTERACT.
+       - Feature gain on Linear:  +0.331
+       - Feature gain on XGBoost: +0.424
+       - Algo gain on naive:      +0.057
+       - Algo gain on engineered: +0.150
+     Both matter more when paired with the other.
+
+16. ZERO-INFLATION IN WEATHER FEATURES
+----------------------------------------
+  Rainfall:        93.9% zeros
+  Snowfall:        94.8% zeros
+  Solar Radiation: 49.0% zeros (nighttime)
+
+17. FEATURE ENGINEERING DETAILS
+----------------------------------------
+  Total engineered features: 23
+  Breakdown:
+    Categorical one-hot: 6 (Seasons: 4, Holiday: 2)
+    Numerical (scaled): 7
+    Lag features (scaled): 3
+    Cyclical encoding: 6 (hour, month, day-of-week x sin/cos)
+    Binary flags: 1 (weekend)
+  Scaling: MinMaxScaler fit on training data only (no leakage)
+
+  Lasso feature selection: 14/23 features retained
+  Selected: Seasons_Winter, Holiday_Holiday, Holiday_No Holiday, Temperature, Humidity, Visibility, Solar Radiation, lag_1h, lag_24h, weekend_flag, month_cos, hour_sin, hour_cos, day_sin
+  Dropped:  Seasons_Autumn, Seasons_Spring, Seasons_Summer, Wind speed, Rainfall, Snowfall, lag_rolling_24h, month_sin, day_cos
+
+18. WEATHER ERROR ANALYSIS
+----------------------------------------
+  Note: Test set covers autumn only (Sep-Nov 2018)
+        Snow/extreme temperature performance cannot be assessed
+
+  A. Error by rainfall:
+     No rain: MAE = 81.5 bikes (n=1621, avg demand=930)
+     Rain:    MAE = 90.7 bikes (n=76, avg demand=152)
+     Rain penalty: 1.11x higher error
+     Bootstrap 95% CI: 0.87x - 1.39x
+     CAUTION: With only n=76 rainy observations, this estimate has
+     substantial uncertainty. CI spans from 87% to 139% penalty.
+
+  B. Error by temperature tercile (-3.0C to 28.2C):
+     Cool (-3-9C): MAE = 65.9 bikes (n=566, demand=623)
+     Mild (9-16C): MAE = 88.6 bikes (n=573, demand=890)
+     Warm (16-28C): MAE = 91.2 bikes (n=558, demand=1175)
+
+19. FIGURES GENERATED
+----------------------------------------
+  figures/target_distribution.png
+  figures/correlation_heatmap.png
+  figures/weather_distributions.png
+  figures/hourly_pattern.png
+  figures/seasonal_pattern.png
+  figures/model_comparison.png
+  figures/feature_importance.png
+  figures/calibration_plot.png
+  figures/error_heatmap.png
+
+============================================================
+END OF RESULTS
+============================================================
